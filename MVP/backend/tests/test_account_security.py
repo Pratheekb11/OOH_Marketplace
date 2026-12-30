@@ -71,8 +71,8 @@ def test_a_token_without_the_credential_stamp_is_refused(actors):
     """Tokens minted before the stamp existed, or forged without it, are dead."""
     from datetime import datetime, timedelta, timezone
 
+    import jwt
     from app.config import get_settings
-    from jose import jwt
     client = actors["client"]
     with actors["session_factory"]() as db:
         user_id = db.scalar(select(User.id).where(User.email == "advertiser@example.com"))

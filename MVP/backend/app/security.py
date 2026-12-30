@@ -6,9 +6,9 @@ import hashlib
 import hmac
 from datetime import datetime, timedelta, timezone
 
+import jwt
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from jose import JWTError, jwt
 from passlib.context import CryptContext
 from sqlalchemy.orm import Session
 
@@ -47,7 +47,7 @@ def current_user(credentials: HTTPAuthorizationCredentials = Depends(bearer), db
         payload = jwt.decode(credentials.credentials, settings.secret_key, algorithms=["HS256"])
         user_id = int(payload["sub"])
         stamp = str(payload["cs"])
-    except (JWTError, KeyError, ValueError):
+    except (jwt.PyJWTError, KeyError, ValueError):
         raise HTTPException(status_code=401, detail="Invalid or expired access token")
     user = db.get(User, user_id)
     if not user:

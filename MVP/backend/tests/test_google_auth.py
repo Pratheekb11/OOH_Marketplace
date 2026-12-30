@@ -10,13 +10,13 @@ real verification path (signature, audience, issuer, expiry) under test.
 """
 import time
 
+import jwt
 import pytest
 from app import google_auth
 from app.config import get_settings
 from app.models import User
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
-from jose import jwk, jwt
 from sqlalchemy import select
 
 CLIENT_ID = "test-client.apps.googleusercontent.com"
@@ -28,10 +28,7 @@ def _keypair():
     private_pem = private.private_bytes(
         serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
     ).decode()
-    public_pem = private.public_key().public_bytes(
-        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
-    ).decode()
-    public_jwk = jwk.construct(public_pem, algorithm="RS256").to_dict()
+    public_jwk = jwt.algorithms.RSAAlgorithm.to_jwk(private.public_key(), as_dict=True)
     public_jwk.update({"kid": KID, "use": "sig", "alg": "RS256"})
     return private_pem, {"keys": [public_jwk]}
 
@@ -40,7 +37,7 @@ PRIVATE_PEM, JWKS = _keypair()
 OTHER_PRIVATE_PEM, _ = _keypair()
 
 
-def id_token(key=PRIVATE_PEM, **overrides):
+def id_token(key=PRIVATE_PEM, kid=KID, **overrides):
     now = int(time.time())
     claims = {
         "iss": "https://accounts.google.com",
@@ -54,7 +51,7 @@ def id_token(key=PRIVATE_PEM, **overrides):
     }
     claims.update(overrides)
     claims = {k: v for k, v in claims.items() if v is not None}
-    return jwt.encode(claims, key, algorithm="RS256", headers={"kid": KID})
+    return jwt.encode(claims, key, algorithm="RS256", headers={"kid": kid})
 
 
 @pytest.fixture
@@ -200,6 +197,7 @@ def test_password_change_is_refused_for_a_google_only_account(google):
         pytest.param(lambda: id_token(key=OTHER_PRIVATE_PEM), id="not-signed-by-google"),
         pytest.param(lambda: id_token(email_verified=False), id="email-unverified"),
         pytest.param(lambda: id_token(email=None), id="no-email"),
+        pytest.param(lambda: id_token(kid="unknown-key"), id="unknown-key-id"),
         pytest.param(lambda: "not-a-jwt", id="garbage"),
     ],
 )

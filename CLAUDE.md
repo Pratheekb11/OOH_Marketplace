@@ -216,7 +216,7 @@ Each prototype page has a matching hand-authored CSS file and Tailwind config un
 `components/auth/GoogleAuthButton.tsx` renders Google Identity Services'
 button in **popup mode**: Google hands an ID token to a JS callback, which
 posts it to `POST /api/v1/auth/google`. `app/google_auth.py` verifies it
-against Google's JWKS with python-jose (signature, audience =
+against Google's JWKS with PyJWT (signature, audience =
 `GOOGLE_CLIENT_ID`, issuer, expiry, `email_verified`). No redirect URIs, no
 client secret. Both halves read the same client id: `GOOGLE_CLIENT_ID`
 (backend) and `NEXT_PUBLIC_GOOGLE_CLIENT_ID` (frontend, build-time); without

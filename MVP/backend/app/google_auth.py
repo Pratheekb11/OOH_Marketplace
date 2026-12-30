@@ -3,14 +3,14 @@
 The browser gets a Google-signed JWT (the "credential") from the Sign in with
 Google button and hands it to POST /api/v1/auth/google. It is checked here
 against Google's published signing keys -- no client secret, no call to
-Google's tokeninfo endpoint, and no extra dependency beyond python-jose,
+Google's tokeninfo endpoint, and no extra dependency beyond PyJWT,
 which already signs our own tokens.
 """
 import time
 from typing import NamedTuple
 
 import httpx
-from jose import JWTError, jwt
+import jwt
 
 GOOGLE_CERTS_URL = "https://www.googleapis.com/oauth2/v3/certs"
 GOOGLE_ISSUERS = ("accounts.google.com", "https://accounts.google.com")
@@ -49,16 +49,20 @@ def verify_google_credential(credential: str, client_id: str) -> GoogleIdentity:
     unverified one would let anyone claim an existing account.
     """
     try:
+        # Pick the key by the token's own "kid"; an unknown one is a KeyError.
+        kid = jwt.get_unverified_header(credential)["kid"]
         claims = jwt.decode(
             credential,
-            fetch_google_jwks(),
+            jwt.PyJWKSet.from_dict(fetch_google_jwks())[kid],
             algorithms=["RS256"],
             audience=client_id,
             issuer=GOOGLE_ISSUERS,
-            # GIS ID tokens are issued without an access token to hash against.
-            options={"verify_at_hash": False},
+            # PyJWT also rejects an "iat" even a second ahead of our clock, which
+            # would turn ordinary clock drift into failed sign-ins. "exp" is
+            # still enforced.
+            options={"verify_iat": False},
         )
-    except (JWTError, httpx.HTTPError, ValueError) as exc:
+    except (jwt.PyJWTError, httpx.HTTPError, KeyError, ValueError) as exc:
         raise InvalidGoogleToken(str(exc)) from exc
 
     email = claims.get("email")
